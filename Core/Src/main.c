@@ -331,7 +331,8 @@ const osEventFlagsAttr_t e_ECU_control_flags_attributes = {
   .name = "e_ECU_control_flags"
 };
 /* USER CODE BEGIN PV */
-uint8_t rx_buffer[18];
+
+uint8_t rx_buffer[sizeof(PacoteHILReceive_t)+2];
 PacoteHILReceive_t dados_planta;
 PacoteHILSend_t dados_mandar;
 
@@ -1193,8 +1194,8 @@ void StartTask23(void *argument)
   /* USER CODE BEGIN StartTask23 */
   /* Infinite loop */
 
-  uint8_t rx;
-  uint8_t msg[50];
+  // uint8_t rx;
+  // uint8_t msg[50];
 
   for(;;)
   {

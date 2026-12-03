@@ -62,9 +62,9 @@ void steering_read(void* argument) {
         //negative sign compensates the sensor behavior, since its voltage decreases when steering to the right.
         steering_rad = - (STEERING_RAD_LEFT + ( (STEERING_RAD_RIGHT - STEERING_RAD_LEFT) / (VOLANTE_MAX - VOLANTE_MIN) ) * (steering_scaled_bits - VOLANTE_MIN));
         steering_wheel_rad =  (STEERING_RAD_LEFT_WHEEL + ( (STEERING_RAD_RIGHT_WHEEL - STEERING_RAD_LEFT_WHEEL) / (STEERING_RAD_RIGHT - STEERING_RAD_LEFT) ) * (steering_rad - STEERING_RAD_LEFT));
+        
 
-
-        set_global_var_value(STEERING_WHEEL, (STEERING_WHEEL_t)(10*(steering_rad+10)));
+        set_global_var_value(STEERING_WHEEL, steering_wheel_rad);
         STEERING_WHEEL_t steering_wheel = get_global_var_value(STEERING_WHEEL);
         log_data(ID_STEERING_WHEEL, steering_wheel);
 

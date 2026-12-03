@@ -87,7 +87,7 @@ void select_dynamic_control(bool is_DYNAMIC_CONTROL_active) {
         }
     }
 }
-PacoteHIL_t pac_teste;
+PacoteHILReceive_t pac_teste;
 PacoteHILSend_t pac_teste2;
 void torque_manager(void* argument) {
     UNUSED(argument);
@@ -95,7 +95,7 @@ void torque_manager(void* argument) {
     //tamanho do pacoteHILSend + 2 para o header e o terminator
     uint8_t tx_data[sizeof(PacoteHILSend_t)+2];   
     PacoteHILSend_t pacote_mandado; //dado que eu vou mandar
-    PacoteHIL_t pacote_recebido; //dado que eu vou receber
+    PacoteHILReceive_t pacote_recebido; //dado que eu vou receber
     tx_data[0] = 'S';
     tx_data[sizeof(PacoteHILSend_t)+1] = '\n';
     for (;;) {
@@ -168,10 +168,13 @@ void torque_manager(void* argument) {
                 // sends the reference torque
                 send_ref_torque_message(ref_torque);
                 //a ideia é que eu vou mandar os dados para cá e daqui mandar para o simulink
-                STEERING_WHEEL_t steering_wheel = get_global_var_value(STEERING_WHEEL);
-                pacote_mandado.steering_angle = steering_wheel;
-                pacote_mandado.torque = 1000;
-                pac_teste2 = pacote_mandado;
+                double steering_wheel = get_global_var_value(STEERING_WHEEL);
+
+                dados_mandar.torque_r = ref_torque[0];
+                dados_mandar.torque_l = ref_torque[1];
+                dados_mandar.steering_angle_r = steering_wheel;
+                dados_mandar.steering_angle_l
+                
                 memcpy(&tx_data[1],&pacote_mandado, sizeof(PacoteHILSend_t));
                 HAL_UART_Transmit_DMA(&huart1, tx_data, sizeof(tx_data));
                 osDelay(RAMPA_DELAY);

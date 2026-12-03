@@ -39,13 +39,24 @@ extern "C" {
 /* USER CODE BEGIN ET */
 //PRECISAAAA desse __atribute__((packed)) para eu não ter nenhum bit que se enfia aí no meio
 typedef struct __attribute__((packed)) {
-    float xdot; 
-    float ydot;
-    float psi;
-    float y;
-} PacoteHIL_t;
+    double steering_angle; //--> angulo do volante -1 a 1 
+    double APPS_val; //--> quanto o piloto está pisando
+    double vel_angular_rr; //--> representa a velocidade angular do pneu
+    double vel_angular_rl; //--> representa a velocidade angular do pneu
+    double vel_angular_fr; //--> representa a velocidade angular do pneu
+    double vel_angular_fl; //--> representa a velocidade angular do pneu
+    double IMU; // --> dados relevantes da IMU
+} PacoteHILReceive_t;
 
-extern PacoteHIL_t dados_planta;
+extern PacoteHILReceive_t dados_planta;
+
+typedef struct __attribute__((packed)) {
+    double torque_r;
+    double torque_l;
+    double steering_angle_r;
+    double steering_angle_l;   
+} PacoteHILSend_t;
+extern PacoteHILSend_t dados_mandar;
 /* USER CODE END ET */
 
 /* Exported constants --------------------------------------------------------*/

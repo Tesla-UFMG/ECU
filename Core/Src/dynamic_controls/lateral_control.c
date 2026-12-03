@@ -54,10 +54,11 @@ lateral_result_t lateral_control() {
     int ref_torque;
     lateral_result_t ref_torque_result = {.torque_decrease = {0, 0}};
     //double calc_gyro(uint16_t gyro_yaw);
-
+    //isso aqui vai ser mudado para o que eu vou receber do IMU do simulink
     int16_t gyro_yaw = ((int16_t)fabs(general_get_value(gyroscope_y)));
 
     //[m/s]
+    // essa parte vai ser calculada com base na velocidade do pneu
     cg_speed = ((double)get_global_var_value(FRONT_AVG_SPEED)) / (10 * 3.6);
 
     // yaw rate

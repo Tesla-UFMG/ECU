@@ -327,7 +327,7 @@ const osEventFlagsAttr_t e_ECU_control_flags_attributes = {
 };
 /* USER CODE BEGIN PV */
 uint8_t rx_buffer[18];
-PacoteHIL_t dados_planta;
+PacoteHILReceive_t dados_planta;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -372,7 +372,6 @@ extern void right_inv_error_callback(void *argument);
 
 /* USER CODE BEGIN PFP */
 
-uint8_t txt[] = "HELLO\r\n";
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -1146,8 +1145,8 @@ static void MX_GPIO_Init(void)
 //não parando meu código
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size) {
       if (huart->Instance == USART1) {
-          if (Size == sizeof(PacoteHIL_t)+2 && rx_buffer[0] == 'S' && rx_buffer[sizeof(PacoteHIL_t)+1] == '\n') {
-              memcpy(&dados_planta, &rx_buffer[1], sizeof(PacoteHIL_t));
+          if (Size == sizeof(PacoteHILReceive_t)+2 && rx_buffer[0] == 'S' && rx_buffer[sizeof(PacoteHILReceive_t)+1] == '\n') {
+              memcpy(&dados_planta, &rx_buffer[1], sizeof(PacoteHILReceive_t));
           }
           // Rearma o DMA para o próximo pacote do Simulink
           HAL_UARTEx_ReceiveToIdle_DMA(&huart1, rx_buffer, sizeof(rx_buffer));

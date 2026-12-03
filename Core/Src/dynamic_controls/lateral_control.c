@@ -10,6 +10,7 @@
 #include "CAN/general_can_data_manager.h"
 #include "cmsis_os.h"
 #include "dynamic_controls/PID.h"
+#include "datalogging/datalog_handler.h"
 #include "dynamic_controls/constants_control.h"
 #include "math.h"
 #include "util/CMSIS_extra/global_variables_handler.h"
@@ -22,119 +23,113 @@
 
 
 static PID_t pid_lateral;
+volatile int16_t yaw_RX_CAN;
 
 void init_lateral_control() {
     PID_init(&pid_lateral, 1, P_REF[0], P_REF[0]/I_REF[0], 0, NOMINAL_TORQUE,
-    		-NOMINAL_TORQUE, LATERAL_DELAY);
+    		-NOMINAL_TORQUE, LATERAL_DELAY_S);
 }
 
 lateral_result_t lateral_control() {
+
     STEERING_WHEEL_t steering_wheel = get_global_var_value(STEERING_WHEEL);
-    INTERNAL_WHEEL_t internal_wheel = get_global_var_value(INTERNAL_WHEEL);
     THROTTLE_STATUS_t is_throttle_active = get_global_var_value(THROTTLE_STATUS);
+    INTERNAL_WHEEL_t internal_wheel = get_global_var_value(INTERNAL_WHEEL);
+    INTERNAL_WHEEL_t external_wheel;
 
-    //uint8_t t[] = "E\r\n";
-    //HAL_UART_Transmit(&huart1, t, strlen(t), 100);
-    //osDelay(1);
-    //HAL_Delay(1000);
-    //char tx_data[] = "Hello World \r\n";
-   // char rx_data[1];
+    if (internal_wheel == CENTRO) {
+        external_wheel = CENTRO;
+    } else if (internal_wheel == ESQUERDA) {
+        external_wheel = DIREITA;
+    } else {
+        external_wheel = ESQUERDA;
+    }
 
-    //HAL_UART_Transmit(&huart1, (uint8_t*)tx_data, sizeof(tx_data), 100);
-    //HAL_UART_Receive(&huart1, (uint8_t*)rx_data, sizeof(rx_data), 100);
-
-    double cg_speed;
-    //double gyro_adjusted;    // entre -1.5 e 1.5
     double desired_yaw;
     double max_yaw;
     double setpoint;
     double kp;
     double ti;
     double pid_result;
+    double yaw_rads;
     int ref_torque;
-    lateral_result_t ref_torque_result = {.torque_decrease = {0, 0}};
-    //double calc_gyro(uint16_t gyro_yaw);
-    //isso aqui vai ser mudado para o que eu vou receber do IMU do simulink
-    int16_t gyro_yaw = ((int16_t)fabs(general_get_value(gyroscope_y)));
-
+    
     //[m/s]
-    // essa parte vai ser calculada com base na velocidade do pneu
-    cg_speed = ((double)get_global_var_value(FRONT_AVG_SPEED)) / (10 * 3.6);
+    double cg_speed = ((double)get_global_var_value(FRONT_AVG_SPEED)) / (10.0 * 3.6);
 
-    // yaw rate
-    //gyro_adjusted = calc_gyro(gyro_yaw);
+    lateral_result_t ref_torque_result = {.ref_torque_result = 0,
+                                         .decrease_wheel = CENTRO,
+                                         .distribute = DISTRIBUTE};
+    
+    if (!is_RTD_active() || internal_wheel == CENTRO || !is_throttle_active || cg_speed < 5.0) {
+        PID_reset(&pid_lateral);
+        ref_torque_result.ref_torque_result = 0;
+        ref_torque_result.decrease_wheel = CENTRO;        
+        return ref_torque_result;
+    }
+
+    yaw_RX_CAN = ((int16_t)(general_get_value(GYRO_Z)));
+
+    if ((internal_wheel == DIREITA && yaw_RX_CAN < 0) || (internal_wheel == ESQUERDA && yaw_RX_CAN > 0)) {
+        PID_reset(&pid_lateral);
+        ref_torque_result.ref_torque_result = 0;
+        ref_torque_result.decrease_wheel = CENTRO;
+        return ref_torque_result;
+    }
+
+    yaw_rads = abs(yaw_RX_CAN) * LSM6DSR_TO_RADS;
 
     //Using always absolute value
     desired_yaw   = (cg_speed * fabs(steering_wheel)) / (WHEELBASE + (KU * cg_speed * cg_speed));
+    log_data(ID_DESIRED_YAW, (uint16_t)(desired_yaw*1000));
 
-    //This condition prevents division by zero.
-    if (cg_speed < 1){
-    	max_yaw = 0;
-    } else{
-    	max_yaw = TUNABILITY_FACTOR * ((FRICTION_COEFFICIENT * GRAVITY) / cg_speed);
-    }
+    max_yaw = TUNABILITY_FACTOR * ((FRICTION_COEFFICIENT * GRAVITY) / cg_speed);
+    
+
+    log_data(ID_MAX_YAW, (uint16_t)(max_yaw*1000));
 
     //the smaller value in absolute magnitude
     setpoint = fmin(desired_yaw, max_yaw);
+    log_data(ID_SET_POINT_LATERAL, (uint16_t)(setpoint*1000));
+
+    modos mode = get_global_var_value(SELECTED_MODE);
 
     // PID
     PID_set_setpoint(&pid_lateral, setpoint);
     pi_lookup_table(cg_speed, &kp, &ti);
     PID_set_parameters(&pid_lateral, kp, ti, 0);
-    pid_result = PID_compute(&pid_lateral, gyro_yaw); //Return variable
+
+    log_data(ID_KP, (uint16_t)(kp*100));
+    log_data(ID_TI, (uint16_t)(ti*100));
+
+    PID_set_limits(&pid_lateral, ((mode.tor_max / 1000.0) * NOMINAL_TORQUE), -((mode.tor_max / 1000.0) * NOMINAL_TORQUE));
+
+    pid_result = (double)PID_compute(&pid_lateral, yaw_rads); //Return variable
+
 
     //pid_result: delta torque 0 - 13 [N.m]
     //ref_torque: 0 to torq.max [%]
-    modos mode = get_global_var_value(SELECTED_MODE);
-    ref_torque = (fabs(pid_result)/NOMINAL_TORQUE) * mode.tor_max;
+    ref_torque = (int)((fabs(pid_result)/NOMINAL_TORQUE) * mode.tor_max);
 
-    if(cg_speed > 5 && is_throttle_active && internal_wheel != CENTRO){
-    	if(pid_result > 0){
-    		//increase yaw rate -> decrease torque on internal wheel
-    		ref_torque_result.torque_decrease[R_MOTOR] =
-    				(internal_wheel == DIREITA) ? ref_torque : 0;
-    		ref_torque_result.torque_decrease[L_MOTOR] =
-    		    	(internal_wheel == ESQUERDA) ? ref_torque : 0;
-    	} else if(pid_result < 0){
-    		//decrease yaw rate -> decrease torque on external wheel
-    		ref_torque_result.torque_decrease[R_MOTOR] =
-    		    	(internal_wheel == DIREITA) ? 0 : ref_torque;
-    		ref_torque_result.torque_decrease[L_MOTOR] =
-    		    	(internal_wheel == ESQUERDA) ? 0 : ref_torque;
-    	}else{
-    		ref_torque_result.torque_decrease[R_MOTOR] = 0;
-    		ref_torque_result.torque_decrease[L_MOTOR] = 0;
-    	}
-    }
-    else{
-    	ref_torque_result.torque_decrease[R_MOTOR] = 0;
-    	ref_torque_result.torque_decrease[L_MOTOR] = 0;
-    }
+    
 
+    if (pid_result > 0){
+        //increase yaw rate -> decrease torque on internal wheel and increase torque on external wheel
+        ref_torque_result.ref_torque_result = ref_torque;
+        ref_torque_result.decrease_wheel = internal_wheel;
+    } else if (pid_result < 0){
+        //decrease yaw rate -> decrease torque on external wheel and increase torque on internal wheel
+        ref_torque_result.ref_torque_result = ref_torque;
+        ref_torque_result.decrease_wheel = external_wheel;
+    } else{
+        ref_torque_result.ref_torque_result = 0;
+        ref_torque_result.decrease_wheel = CENTRO;
+    }
     return ref_torque_result;
 }
 
-// TODO(renanmoreira): verificar os calculos quando tivermos os valores reais de gyro e
-// steering
-//TODO(JOÃO): Verificar se é necessário
+void pi_lookup_table(double Vx, double *Pout, double *TIout){
 
-//double calc_gyro(uint16_t gyro_yaw) {
-    // ajusta o valor do yaw para aquele usado no pid
-//    double gyro_adjusted;
-    // na primeira metade, virando a direita (valor positivo) e na segunda, a esquerda
-    // (negativo)
-//    if (gyro_yaw < HALF_GYRO) {
-//        gyro_adjusted = (double)gyro_yaw / ADJUST_GYRO_R;
-//    } else {
-//        gyro_adjusted = -(double)gyro_yaw / ADJUST_GYRO_L;
-//    }
-
-//    return gyro_adjusted;
-//}
-
-
-void pi_lookup_table(double Vx, double *Pout, double *TIout)
-{
     int i;
     int idx = 0;
     double kp;

@@ -7,80 +7,104 @@
 
 #include "sensors/steering.h"
 
-#include "datalogging/datalog_handler.h"
-#include "util/CMSIS_extra/global_variables_handler.h"
-#include "util/constants.h"
-#include "util/global_definitions.h"
-#include "util/util.h"
+#include "CAN/general_can_data_manager.h"
 
 extern volatile uint16_t ADC_DMA_buffer[ADC_LINES];
 
-void steering_read(void* argument) {
-    UNUSED(argument);
+uint16_t steering_adc_raw;
+uint16_t previous_adc_raw = 0;
+int32_t delta = 0;
+int32_t steering_position_adc = 0;
+float steering_angle;
+float steering_rad=0;
+float steering_wheel_rad=0;
+uint16_t first_value = 0;
+uint16_t internal_wheel;
+bool is_initialized = false;
 
-    double volante_cru;
+uint16_t yaw_rate_teste = 0;
+
+uint16_t buf[WINDOW];     // circular buffer of last WINDOW raw samples
+uint8_t  idx = 0;
+uint32_t sum = 0;
+bool     primed = false;
+void steering_read(void* argument) {
+
+	UNUSED(argument);
 
     for (;;) {
         ECU_ENABLE_BREAKPOINT_DEBUG();
+        //Read the ADC value from the steering sensor.
 
-        volante_cru = ADC_DMA_buffer[STEERING_WHEEL_E];
+        // wait_for_rtd();
 
-        double zero_aux = ZERO_VOLANTE;
-        double steering_scaled_bits;
-        double steering_rad;
-        double steering_wheel_rad;
+        steering_adc_raw = moving_average(ADC_DMA_buffer[STEERING_WHEEL_E]);
 
-        /*if the steering minimum value is below 0, the sensor wraps around the ADC maximum value
-        In this case, the ADC reading returns 4095*/
-        /*therefore, subtract 4095 from the measured value to obtaining a negative value
-		that can be used in the calculation. The same applies to the steering zero position*/
-        if (VOLANTE_MIN > VOLANTE_MAX) {
-            zero_aux -= 4095;
-            if (volante_cru > VOLANTE_MAX) {
-                volante_cru -= 4095;
-            }
+        yaw_rate_teste = ((int16_t)(general_get_value(GYRO_Z)));
+
+        log_data(ID_REGEN_BRAKE_STATE, 9U);
+        log_data(ID_DEBUG_1, yaw_rate_teste);
+        log_data(ID_DEBUG_2, 20U);
+        log_data(ID_DEBUG_3, 100U);
+        //Store the initial ADC steering sensor.
+        if(!is_initialized){
+        	first_value = steering_adc_raw;
         }
 
+        //Difference between the current and previous ADC readings.
+        //Handle ADC wraparound.
+        delta = (int32_t)steering_adc_raw - (int32_t)previous_adc_raw;
 
-        if (volante_cru < zero_aux) {
-        	steering_scaled_bits = 0;
-        } else {
-        	steering_scaled_bits = (volante_cru * GANHO_VOLANTE) - ZERO_VOLANTE;
+        //Detect ADC wraparound using the difference (delta) between consecutive samples.
+        //A large positive or negative delta indicates that the ADC reading crossed zero.
+        //Starts after the first sample, when a previous reading is available.
+        if(is_initialized){
+        	if(delta > ADC_MAX_VALUE/2){
+        		delta -= ADC_MAX_VALUE;
+        	}
+        	else if(delta < -ADC_MAX_VALUE/2){
+        		delta += ADC_MAX_VALUE;
+        	}
+        	//Accumulate all ADC deltas using the first reading as the zero reference.
+        	steering_position_adc += delta;
         }
 
-
-        if (steering_scaled_bits < VOLANTE_MIN){
-        	steering_scaled_bits = VOLANTE_MIN;
-        } else if(steering_scaled_bits > VOLANTE_MAX){
-        	steering_scaled_bits = VOLANTE_MAX;
-        }
-
-
-        //lookup table
-        //y = y0 + (y1-y0)/(x1-x0) * (x-x0)
-        //steering to right is positive, to left is negative.
-        //negative sign compensates the sensor behavior, since its voltage decreases when steering to the right.
-        steering_rad = - (STEERING_RAD_LEFT + ( (STEERING_RAD_RIGHT - STEERING_RAD_LEFT) / (VOLANTE_MAX - VOLANTE_MIN) ) * (steering_scaled_bits - VOLANTE_MIN));
-        steering_wheel_rad =  (STEERING_RAD_LEFT_WHEEL + ( (STEERING_RAD_RIGHT_WHEEL - STEERING_RAD_LEFT_WHEEL) / (STEERING_RAD_RIGHT - STEERING_RAD_LEFT) ) * (steering_rad - STEERING_RAD_LEFT));
-        
-
-        set_global_var_value(STEERING_WHEEL, steering_wheel_rad);
-        STEERING_WHEEL_t steering_wheel = get_global_var_value(STEERING_WHEEL);
+        //Convert the accumulated ADC counts to an angle in radians.
+        steering_rad = (steering_position_adc * ((2.0f * PI)/ADC_MAX_VALUE));
+        steering_wheel_rad = steering_rad/STEERING_RATIO;
+        steering_angle = steering_rad*180.0/PI;
+        set_global_var_value(STEERING_WHEEL, (STEERING_WHEEL_t)(steering_wheel_rad));
+        //STEERING_WHEEL_t steering_wheel = get_global_var_value(STEERING_WHEEL);
+        uint16_t  steering_wheel = (uint16_t)((steering_wheel_rad+(2*PI))*1000);
+        //steering_angle = steering_wheel/1000 - 2*PI;
         log_data(ID_STEERING_WHEEL, steering_wheel);
 
 
-        //SPAN_ALINHAMENTO, defines the tolerance rang used to determine whether the
-        //steering wheel is considered to be in the center position
-        if (steering_scaled_bits > VOLANTE_ALINHADO + SPAN_ALINHAMENTO) {
-            set_global_var_value(INTERNAL_WHEEL, (INTERNAL_WHEEL_t)ESQUERDA);
-        } else if (steering_scaled_bits < VOLANTE_ALINHADO - SPAN_ALINHAMENTO) {
+        if (steering_position_adc > SENSOR_DEAD_ZONE) {
             set_global_var_value(INTERNAL_WHEEL, (INTERNAL_WHEEL_t)DIREITA);
+        } else if (steering_position_adc < -SENSOR_DEAD_ZONE ) {
+              set_global_var_value(INTERNAL_WHEEL, (INTERNAL_WHEEL_t)ESQUERDA);
         } else {
-            set_global_var_value(INTERNAL_WHEEL, (INTERNAL_WHEEL_t)CENTRO);
+              set_global_var_value(INTERNAL_WHEEL, (INTERNAL_WHEEL_t)CENTRO);
         }
 
-        osDelay(100);
+        internal_wheel =  (uint16_t)(get_global_var_value(INTERNAL_WHEEL));
+        log_data(ID_INTERNAL_WHEEL, internal_wheel);
+        previous_adc_raw = steering_adc_raw;
 
-        //	return (volante);
+        is_initialized = true;
+
+    	osDelay(STEERING_DELAY);
+
+        //return(volante);
     }
+}
+
+uint16_t moving_average(uint16_t new_sample) {
+		sum -= buf[idx];               // drop the oldest contribution
+		buf[idx] = new_sample;         // overwrite oldest slot
+		sum += new_sample;             // add the newest
+		idx = (idx + 1) % WINDOW;
+		if (!primed && idx == 0) primed = true;
+		return primed ? (sum / WINDOW) : (sum / (idx ? idx : 1));
 }

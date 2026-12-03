@@ -7,7 +7,9 @@
 
 #include "torque_command/torque_manager.h"
 
+#include "CAN/general_can_data_manager.h"
 #include "cmsis_os.h"
+#include "datalogging/datalog_handler.h"
 #include "dynamic_controls/lateral_control.h"
 #include "dynamic_controls/longitudinal_control.h"
 #include "stdint.h"
@@ -17,47 +19,157 @@
 #include "util/util.h"
 #include "main.h"
 #include "string.h"
+#include "util/constants.h"
+#include "leds/rgb_led_handler.h"
 
-void rampa_torque(uint32_t * ref_torque, const double* ref_torque_decrease);
+//static longitudinal_result_t torque_decrease_teste;
+
+void rampa_torque(uint32_t * ref_torque, lateral_result_t* lateral_result, longitudinal_result_t* longitudinal_result);
 void send_ref_torque_message(const uint32_t* ref_torque);
 void select_dynamic_control(bool is_DYNAMIC_CONTROL_active);
 extern UART_HandleTypeDef huart1;
 extern osMessageQueueId_t q_ref_torque_messageHandle;
 E_CONTROL_TYPE g_control_type = NO_CONTROL;
 
-// normal ramp
-void rampa_torque(uint32_t* ref_torque, const double* ref_torque_decrease) {
+void rampa_torque(uint32_t* ref_torque, lateral_result_t* lateral_result, longitudinal_result_t* longitudinal_result) {
     static uint32_t ref_torque_ant[2] = {0, 0};
-    double desired_torque[2];
-    bool should_decrease = (ref_torque_decrease != NULL);
-
-    //Torque requested by the pilot.
-    //double torque = ((double)(get_global_var_value(SELECTED_MODE).torq_gain
-                            //  * get_global_var_value(THROTTLE_PERCENT))
-                   //  / 10);
+    int desired_ref_torque[2];
+    bool should_decrease = (lateral_result != NULL || longitudinal_result != NULL);
+    uint16_t max_ref_torque = get_global_var_value(SELECTED_MODE).tor_max;
 
     // Maps throttle_percent [0,1] to torque range [0, tor_max].
-    double torque = (double) (get_global_var_value(SELECTED_MODE).tor_max
-                             *get_global_var_value(THROTTLE_PERCENT)) /1000;
+    int pilot_ref_torque = ((int)get_global_var_value(SELECTED_MODE).tor_max * get_global_var_value(THROTTLE_PERCENT)) / 1000;
+    log_data(ID_PILOT_REF_TORQUE, (uint16_t)pilot_ref_torque);
 
+    //Torque after the decrease of the dynamics controls
+    if (should_decrease) {
+        if (g_control_type == LATERAL) {
+            if (lateral_result != NULL) {
+                if (lateral_result->distribute) {
+                    if (lateral_result->decrease_wheel == CENTRO) {
+                        desired_ref_torque[R_MOTOR] = pilot_ref_torque;
+                        desired_ref_torque[L_MOTOR] = pilot_ref_torque;
 
+                        log_data(ID_DC_REF_TORQUE_R, (uint16_t)(2500));
+                        log_data(ID_DC_REF_TORQUE_L, (uint16_t)(2500));
 
-    //Torque after the decrease of the dynamic control, if it is active. If the control is not active, the torque is not decreased.
-    desired_torque[R_MOTOR] = (uint32_t)(max(
-        0, (float)(torque - (should_decrease ? ref_torque_decrease[R_MOTOR] : 0))));
-    desired_torque[L_MOTOR] = (uint32_t)(max(
-        0, (float)(torque - (should_decrease ? ref_torque_decrease[L_MOTOR] : 0))));
+                    } else if (lateral_result->decrease_wheel == ESQUERDA) {
+                        //be carefull for not pass the max ref torque
+                        desired_ref_torque[L_MOTOR] = pilot_ref_torque - (int)(lateral_result->ref_torque_result/2); 
+                        desired_ref_torque[R_MOTOR] = pilot_ref_torque + (int)(lateral_result->ref_torque_result/2);
+
+                        if (desired_ref_torque[R_MOTOR] > max_ref_torque) {
+                            desired_ref_torque[L_MOTOR] = desired_ref_torque[L_MOTOR] - (desired_ref_torque[R_MOTOR] - max_ref_torque);
+                            desired_ref_torque[R_MOTOR] = max_ref_torque;
+                        }
+                        if (desired_ref_torque[L_MOTOR] < 0) {
+                            desired_ref_torque[L_MOTOR] = 0;
+                        }
+
+                        log_data(ID_DC_REF_TORQUE_R, (uint16_t)(2500 + (pilot_ref_torque - desired_ref_torque[R_MOTOR])));
+                        log_data(ID_DC_REF_TORQUE_L, (uint16_t)(2500 + (pilot_ref_torque - desired_ref_torque[L_MOTOR])));
+                        
+                    } else if (lateral_result->decrease_wheel == DIREITA) {
+                        desired_ref_torque[R_MOTOR] = pilot_ref_torque - (int)(lateral_result->ref_torque_result/2); 
+                        desired_ref_torque[L_MOTOR] = pilot_ref_torque + (int)(lateral_result->ref_torque_result/2);
+
+                        if (desired_ref_torque[L_MOTOR] > max_ref_torque) {
+                            desired_ref_torque[R_MOTOR] = desired_ref_torque[R_MOTOR] - (desired_ref_torque[L_MOTOR] - max_ref_torque);
+                            desired_ref_torque[L_MOTOR] = max_ref_torque;
+                        }
+
+                        if (desired_ref_torque[R_MOTOR] < 0) {
+                            desired_ref_torque[R_MOTOR] = 0;
+                        }
+
+                        log_data(ID_DC_REF_TORQUE_R, (uint16_t)(2500 + (pilot_ref_torque - desired_ref_torque[R_MOTOR])));
+                        log_data(ID_DC_REF_TORQUE_L, (uint16_t)(2500 + (pilot_ref_torque - desired_ref_torque[L_MOTOR])));
+
+                    }
+                } else {//lateral_result->distribute == false
+                    if (lateral_result->decrease_wheel == CENTRO) {
+                        desired_ref_torque[R_MOTOR] = pilot_ref_torque;
+                        desired_ref_torque[L_MOTOR] = pilot_ref_torque;
+
+                        log_data(ID_DC_REF_TORQUE_R, (uint16_t)(2500));
+                        log_data(ID_DC_REF_TORQUE_L, (uint16_t)(2500));
+
+                    } else if (lateral_result->decrease_wheel == ESQUERDA) {
+                        desired_ref_torque[L_MOTOR] = pilot_ref_torque - (int)(lateral_result->ref_torque_result); 
+                        desired_ref_torque[R_MOTOR] = pilot_ref_torque;
+
+                        if (desired_ref_torque[L_MOTOR] < 0) {
+                            desired_ref_torque[L_MOTOR] = 0;
+                        }
+
+                        log_data(ID_DC_REF_TORQUE_R, (uint16_t)(2500 + (pilot_ref_torque - desired_ref_torque[R_MOTOR])));
+                        log_data(ID_DC_REF_TORQUE_L, (uint16_t)(2500 + (pilot_ref_torque - desired_ref_torque[L_MOTOR])));
+
+                    } else if (lateral_result->decrease_wheel == DIREITA) {
+                        desired_ref_torque[R_MOTOR] = pilot_ref_torque - (int)(lateral_result->ref_torque_result); 
+                        desired_ref_torque[L_MOTOR] = pilot_ref_torque;
+
+                        if (desired_ref_torque[R_MOTOR] < 0) {
+                            desired_ref_torque[R_MOTOR] = 0;
+                        }
+
+                        log_data(ID_DC_REF_TORQUE_R, (uint16_t)(2500 + (pilot_ref_torque - desired_ref_torque[R_MOTOR])));
+                        log_data(ID_DC_REF_TORQUE_L, (uint16_t)(2500 + (pilot_ref_torque - desired_ref_torque[L_MOTOR])));
+                    }
+                }
+            } else {
+                desired_ref_torque[R_MOTOR] = pilot_ref_torque;
+                desired_ref_torque[L_MOTOR] = pilot_ref_torque; 
+
+                log_data(ID_DC_REF_TORQUE_R, (uint16_t)(2500));
+                log_data(ID_DC_REF_TORQUE_L, (uint16_t)(2500));
+
+            }
+        } else if (g_control_type == LONGITUDINAL) {
+            if (longitudinal_result != NULL) {
+                desired_ref_torque[R_MOTOR] = pilot_ref_torque - (int)(longitudinal_result->torque_decrease[R_MOTOR]);
+                desired_ref_torque[L_MOTOR] = pilot_ref_torque - (int)(longitudinal_result->torque_decrease[L_MOTOR]);
+
+                if (desired_ref_torque[R_MOTOR] < 0) {
+                    desired_ref_torque[R_MOTOR] = 0;
+                }
+
+                if (desired_ref_torque[L_MOTOR] < 0) {
+                    desired_ref_torque[L_MOTOR] = 0;
+                }
+
+                log_data(ID_DC_REF_TORQUE_R, (uint16_t)(2500 + (pilot_ref_torque - desired_ref_torque[R_MOTOR])));
+                log_data(ID_DC_REF_TORQUE_L, (uint16_t)(2500 + (pilot_ref_torque - desired_ref_torque[L_MOTOR])));
+
+            } else {
+                desired_ref_torque[R_MOTOR] = pilot_ref_torque;
+                desired_ref_torque[L_MOTOR] = pilot_ref_torque;
+
+                log_data(ID_DC_REF_TORQUE_R, (uint16_t)(2500));
+                log_data(ID_DC_REF_TORQUE_L, (uint16_t)(2500));
+
+            }
+        } else {    
+            desired_ref_torque[R_MOTOR] = pilot_ref_torque;
+            desired_ref_torque[L_MOTOR] = pilot_ref_torque;
+
+            log_data(ID_DC_REF_TORQUE_R, (uint16_t)(2500));
+            log_data(ID_DC_REF_TORQUE_L, (uint16_t)(2500));
+        }
+    } else {
+        desired_ref_torque[R_MOTOR] = pilot_ref_torque;
+        desired_ref_torque[L_MOTOR] = pilot_ref_torque;
+
+        log_data(ID_DC_REF_TORQUE_R, (uint16_t)(2500));
+        log_data(ID_DC_REF_TORQUE_L, (uint16_t)(2500));
+    }
 
     for (int i = 0; i < 2; i++) {
-    	/*checks whether the reference passed the inflection point and applies the
-    	 * aggressive increment(INC_TORQUE). Otherwise, uses the initial
-    	 * ramp increment(INC_TORQUE_INIT)*/
         uint32_t torque_increment = (ref_torque_ant[i] > TORQUE_INIT_LIMITE) ? INC_TORQUE : INC_TORQUE_INIT;
-        ref_torque[i] = min(desired_torque[i], (ref_torque_ant[i] + torque_increment));
+        ref_torque[i] = min((uint32_t)desired_ref_torque[i], (ref_torque_ant[i] + torque_increment));
         ref_torque_ant[i] = ref_torque[i];
     }
 }
-
 
 // sends the torque message
 void send_ref_torque_message(const uint32_t* ref_torque) {
@@ -75,17 +187,21 @@ void select_dynamic_control(bool is_DYNAMIC_CONTROL_active) {
         if (get_global_var_value(SELECTED_MODE).dif_elt == 1
             && get_global_var_value(SELECTED_MODE).traction_control == 0) {
             g_control_type = LATERAL;
+            set_rgb_led(BRANCO, FIXED);
         }
         if (get_global_var_value(SELECTED_MODE).dif_elt == 0
             && get_global_var_value(SELECTED_MODE).traction_control == 1) {
             g_control_type = LONGITUDINAL;
+            set_rgb_led(BRANCO, FIXED);
         }
         //TODO (Guilherme): Abaixo está uma das possíveis alterações a serem feitas para a integração dos controles.
         if (get_global_var_value(SELECTED_MODE).dif_elt == 1
             && get_global_var_value(SELECTED_MODE).traction_control == 1) {
-            g_control_type = BOTH_CONTROLS;
+            g_control_type = NO_CONTROL;
+            set_rgb_led(BRANCO, FIXED);
         }
     }
+    log_data(ID_G_CONTROL_TYPE, g_control_type);
 }
 PacoteHILReceive_t pac_teste;
 PacoteHILSend_t pac_teste2;
@@ -98,6 +214,12 @@ void torque_manager(void* argument) {
     PacoteHILReceive_t pacote_recebido; //dado que eu vou receber
     tx_data[0] = 'S';
     tx_data[sizeof(PacoteHILSend_t)+1] = '\n';
+    lateral_result_t result_lateral = {.ref_torque_result = 0,
+                                         .decrease_wheel = CENTRO,
+                                         .distribute = DISTRIBUTE};
+
+    longitudinal_result_t result_longitudinal = {.torque_decrease = {0, 0}};
+
     for (;;) {
         // NOLINTNEXTLINE(clang-analyzer-deadcode.DeadStores)
         uint32_t tick = osKernelGetTickCount();
@@ -117,55 +239,53 @@ void torque_manager(void* argument) {
         switch (g_control_type) {
             case LATERAL: // TODO(giovanni): do the integration of the two controllers
                 tick += LATERAL_DELAY;
-                lateral_result_t result_lateral = lateral_control();
-                // TODO(giovanni): use rampa_torque while longitudinal control is not defined
-                rampa_torque(ref_torque, result_lateral.torque_decrease);
+                result_lateral = lateral_control();
 
-                // sends the reference torque
+                result_longitudinal.torque_decrease[R_MOTOR] = 0;
+                result_longitudinal.torque_decrease[L_MOTOR] = 0;
+
+                rampa_torque(ref_torque, &result_lateral, &result_longitudinal);
+
+                log_data(ID_REF_TORQUE_L, (uint16_t)(ref_torque[L_MOTOR]));
+                log_data(ID_REF_TORQUE_R, (uint16_t)(ref_torque[R_MOTOR]));
+
                 send_ref_torque_message(ref_torque);
 
-                osDelayUntil(tick);
-
+                osDelay(LATERAL_DELAY);
                 break;
 
             case LONGITUDINAL:
                 tick += LONGITUDINAL_DELAY;
-                longitudinal_control_result_t result_longitudinal = longitudinal_control();
-                // TODO(giovanni): remove ramp with bench tests
-                rampa_torque(ref_torque, result_longitudinal.torque_decrease);
-                // sends the torque command to the inverter
+                result_longitudinal = longitudinal_control();
+
+                result_lateral.ref_torque_result = 0;
+                result_lateral.decrease_wheel = CENTRO;
+
+                rampa_torque(ref_torque, &result_lateral, &result_longitudinal);
+
+                log_data(ID_REF_TORQUE_L, (uint16_t)(ref_torque[L_MOTOR]));
+                log_data(ID_REF_TORQUE_R, (uint16_t)(ref_torque[R_MOTOR]));
+
                 send_ref_torque_message(ref_torque);
 
-                osDelayUntil(tick);
-
-                break;
-            
-            //TODO (Guilherme): Abaixo está mais uma das possíveis alterações a serem feitas para a integração dos controles. 
-            //                  Essa parte pode se tornar mais complexa caso o delay dos controles seja diferente então é necessário ter mais cuidado.
-            //                  Nesse sentido, a minha sugestão é apenas uma possibilidade simples de implementação que só funciona caso os delays sejam iguais.
-            
-            case BOTH_CONTROLS:
-                tick += LATERAL_DELAY;//Could be longitudinal as well (since they are equal)
-                lateral_result_t lateral_result = lateral_control();
-                longitudinal_control_result_t longitudinal_result = longitudinal_control();
-                // TODO (Guilherme): Pode ser interressante criar um tipo para armazenar os resultados dos dois controles, isso é puramente estético mas tornaria o código mais intuitivo.
-                lateral_result_t result;
-                result.torque_decrease[R_MOTOR] = lateral_result.torque_decrease[R_MOTOR] + longitudinal_result.torque_decrease[R_MOTOR];
-                result.torque_decrease[L_MOTOR] = lateral_result.torque_decrease[L_MOTOR] + longitudinal_result.torque_decrease[L_MOTOR];
-
-                rampa_torque(ref_torque, result.torque_decrease);
-
-                // sends the reference torque
-                send_ref_torque_message(ref_torque);
-
-                osDelayUntil(tick);
-
+                osDelay(LONGITUDINAL_DELAY);
                 break;
 
-            default: // torque ramp
-                rampa_torque(ref_torque, NULL);
+            default:
 
-                // sends the reference torque
+                tick =+ DEFAULT_DELAY;
+
+                result_lateral.ref_torque_result = 0;
+                result_lateral.decrease_wheel = CENTRO;
+
+                result_longitudinal.torque_decrease[R_MOTOR] = 0;
+                result_longitudinal.torque_decrease[L_MOTOR] = 0;
+
+                rampa_torque(ref_torque, &result_lateral, &result_longitudinal);
+
+                log_data(ID_REF_TORQUE_L, (uint16_t)(ref_torque[L_MOTOR]));
+                log_data(ID_REF_TORQUE_R, (uint16_t)(ref_torque[R_MOTOR]));
+
                 send_ref_torque_message(ref_torque);
                 //a ideia é que eu vou mandar os dados para cá e daqui mandar para o simulink
                 double steering_wheel = get_global_var_value(STEERING_WHEEL);
@@ -173,15 +293,13 @@ void torque_manager(void* argument) {
                 dados_mandar.torque_r = ref_torque[0];
                 dados_mandar.torque_l = ref_torque[1];
                 dados_mandar.steering_angle_r = steering_wheel;
-                dados_mandar.steering_angle_l
+                dados_mandar.steering_angle_l;
                 
                 memcpy(&tx_data[1],&pacote_mandado, sizeof(PacoteHILSend_t));
                 HAL_UART_Transmit_DMA(&huart1, tx_data, sizeof(tx_data));
-                osDelay(RAMPA_DELAY);
+                osDelay(DEFAULT_DELAY);
 
                 break;
         }
     }
 }
-
-

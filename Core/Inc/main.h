@@ -56,6 +56,7 @@ typedef struct __attribute__((packed)) {
     double steering_angle_r;
     double steering_angle_l;   
 } PacoteHILSend_t;
+
 extern PacoteHILSend_t dados_mandar;
 /* USER CODE END ET */
 

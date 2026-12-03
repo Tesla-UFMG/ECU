@@ -18,6 +18,7 @@
 #include "util/global_variables.h"
 #include "util/util.h"
 #include "stm32h7xx_hal.h"
+#include "main.h"
 //extern UART_HandleTypeDef huart1; //apenas avisa ao compilador
 //que foi declarada em outro arquivo
 

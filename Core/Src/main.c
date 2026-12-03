@@ -333,6 +333,8 @@ const osEventFlagsAttr_t e_ECU_control_flags_attributes = {
 /* USER CODE BEGIN PV */
 uint8_t rx_buffer[18];
 PacoteHILReceive_t dados_planta;
+PacoteHILSend_t dados_mandar;
+
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -391,7 +393,6 @@ extern void right_inv_error_callback(void *argument);
 int main(void)
 {
   /* USER CODE BEGIN 1 */
-
   /* USER CODE END 1 */
 
   /* MCU Configuration--------------------------------------------------------*/

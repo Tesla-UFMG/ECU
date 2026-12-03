@@ -293,7 +293,7 @@ void torque_manager(void* argument) {
                 dados_mandar.torque_r = ref_torque[0];
                 dados_mandar.torque_l = ref_torque[1];
                 dados_mandar.steering_angle_r = steering_wheel;
-                dados_mandar.steering_angle_l;
+                dados_mandar.steering_angle_l= steering_wheel;
                 
                 memcpy(&tx_data[1],&pacote_mandado, sizeof(PacoteHILSend_t));
                 HAL_UART_Transmit_DMA(&huart1, tx_data, sizeof(tx_data));

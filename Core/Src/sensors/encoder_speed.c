@@ -222,21 +222,21 @@ void encoder_speed_calc(void) {
                 }
 
                 // Update median history
-                for (uint8_t i = HIST_SPEED_SIZE - 1; i > 0; i--) {
-                    median_history[interrupt_message.pin][i] = median_history[interrupt_message.pin][i - 1];
-                } 
-                median_history[interrupt_message.pin][0] = speed_m_s;
+                //for (uint8_t i = 12 - 1; i > 0; i--) {
+                 //   median_history[interrupt_message.pin][i] = median_history[interrupt_message.pin][i - 1];
+                //}
+                //median_history[interrupt_message.pin][0] = speed_m_s;
 
-                float speed_queue = get_median(median_history[interrupt_message.pin], HIST_SPEED_SIZE);
+                //float speed_queue = get_median(median_history[interrupt_message.pin], HIST_SPEED_SIZE);
                 
-                speeds_message.wheels[interrupt_message.pin] = (uint32_t)(speed_queue * 3.6f * 10.0f);
+                // speeds_message.wheels[interrupt_message.pin] = (uint32_t)(speed_queue * 3.6f * 10.0f);
 
                 float delta_time_s = 0;//(float)d_tim_count * (float)tim_presc / (float)tim_freq;
 
-                accelerations_message.wheels[interrupt_message.pin] = 0;//calc_acceleration(speed_queue, last_speed_m_s[interrupt_message.pin], delta_time_s);
+                // accelerations_message.wheels[interrupt_message.pin] = 0;//calc_acceleration(speed_queue, last_speed_m_s[interrupt_message.pin], delta_time_s);
 
-                last_speed_m_s[interrupt_message.pin] = speed_queue;
-                last_interrupt_messages[interrupt_message.pin] = interrupt_message;
+                // last_speed_m_s[interrupt_message.pin] = speed_queue;
+                // last_interrupt_messages[interrupt_message.pin] = interrupt_message;
 
                 break;
         }

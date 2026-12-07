@@ -30,15 +30,15 @@ void select_dynamic_control(bool is_DYNAMIC_CONTROL_active);
 extern UART_HandleTypeDef huart1;
 extern osMessageQueueId_t q_ref_torque_messageHandle;
 E_CONTROL_TYPE g_control_type = NO_CONTROL;
-
+uint16_t max_torque_teste;
 void rampa_torque(uint32_t* ref_torque, lateral_result_t* lateral_result, longitudinal_result_t* longitudinal_result) {
     static uint32_t ref_torque_ant[2] = {0, 0};
     int desired_ref_torque[2];
     bool should_decrease = (lateral_result != NULL || longitudinal_result != NULL);
     uint16_t max_ref_torque = get_global_var_value(SELECTED_MODE).tor_max;
-
+    max_torque_teste = max_ref_torque;
     // Maps throttle_percent [0,1] to torque range [0, tor_max].
-    int pilot_ref_torque = ((int)get_global_var_value(SELECTED_MODE).tor_max * get_global_var_value(THROTTLE_PERCENT)) / 1000;
+    int pilot_ref_torque = ((int)get_global_var_value(SELECTED_MODE).tor_max * (dados_planta.APPS_val*100)) / 1000;
     log_data(ID_PILOT_REF_TORQUE, (uint16_t)pilot_ref_torque);
 
     //Torque after the decrease of the dynamics controls
@@ -203,15 +203,51 @@ void select_dynamic_control(bool is_DYNAMIC_CONTROL_active) {
     }
     log_data(ID_G_CONTROL_TYPE, g_control_type);
 }
-PacoteHILReceive_t pac_teste;
-PacoteHILSend_t pac_teste2;
+//tx_livre significa iniciei a transmissão e ela acabou, agr estou livre e o tx_livre = false significa que eu estou esperando uma transmissão 
+//acabar
+static volatile bool tx_livre = true;
+
+void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart) {
+    if (huart->Instance == USART1) {tx_livre = true;tx_complet++;}
+}
+volatile uint32_t tx_attempts = 0;
+volatile uint32_t tx_ok = 0;
+volatile uint32_t tx_busy = 0;
+volatile uint32_t tx_error = 0;
+volatile uint32_t tx_complet = 0;
+
+//um outro teste seria 
+void send_uart(uint32_t* ref_torque, double steering_wheel,
+               uint8_t* tx_data, uint16_t tamanho_total)
+{
+    tx_attempts++;
+
+    if (!tx_livre) { tx_busy++; return; }
+
+    dados_mandar.torque_r = ref_torque[0];
+    dados_mandar.torque_l = ref_torque[1];
+    dados_mandar.steering_angle_r = steering_wheel;
+    dados_mandar.steering_angle_l = steering_wheel;
+
+    tx_livre = false;
+    memcpy(&tx_data[1], &dados_mandar, sizeof(PacoteHILSend_t));
+
+    HAL_StatusTypeDef status = HAL_UART_Transmit_DMA(&huart1, tx_data, tamanho_total);
+    if (status == HAL_OK) {
+        tx_ok++;
+    } else {
+        tx_error++;
+        tx_livre = true;   // a transmissão não começou, não haverá callback
+    }
+}
+HAL_StatusTypeDef status_teste;
+PacoteHILReceive_t pacote_teste_r;
+PacoteHILSend_t pacote_teste_s;
 void torque_manager(void* argument) {
     UNUSED(argument);
     uint32_t ref_torque[2] = {0, 0};
     //tamanho do pacoteHILSend + 2 para o header e o terminator
-    uint8_t tx_data[sizeof(PacoteHILSend_t)+2];   
-    PacoteHILSend_t pacote_mandado; //dado que eu vou mandar
-    PacoteHILReceive_t pacote_recebido; //dado que eu vou receber
+    uint8_t tx_data[sizeof(PacoteHILSend_t)+2];
     tx_data[0] = 'S';
     tx_data[sizeof(PacoteHILSend_t)+1] = '\n';
     lateral_result_t result_lateral = {.ref_torque_result = 0,
@@ -219,14 +255,14 @@ void torque_manager(void* argument) {
                                          .distribute = DISTRIBUTE};
 
     longitudinal_result_t result_longitudinal = {.torque_decrease = {0, 0}};
-
     for (;;) {
+    	pacote_teste_r = dados_planta;
         // NOLINTNEXTLINE(clang-analyzer-deadcode.DeadStores)
         uint32_t tick = osKernelGetTickCount();
+        double steering_wheel = get_global_var_value(STEERING_WHEEL);
         ECU_ENABLE_BREAKPOINT_DEBUG();
+        pacote_teste_s = dados_mandar;
         //essa parte aqui eu só vou usar no debug por enquanto, se tudo der certo, implementar em outros lugares não deve ser dificil
-        pacote_recebido = dados_planta;
-        pac_teste = pacote_recebido;
         const bool is_DYNAMIC_CONTROL_active =
             get_individual_flag(e_ECU_control_flagsHandle, DYNAMIC_CONTROL_FLAG);
         select_dynamic_control(is_DYNAMIC_CONTROL_active);
@@ -250,7 +286,7 @@ void torque_manager(void* argument) {
                 log_data(ID_REF_TORQUE_R, (uint16_t)(ref_torque[R_MOTOR]));
 
                 send_ref_torque_message(ref_torque);
-
+                send_uart(ref_torque, steering_wheel, tx_data, sizeof(tx_data));
                 osDelay(LATERAL_DELAY);
                 break;
 
@@ -267,7 +303,7 @@ void torque_manager(void* argument) {
                 log_data(ID_REF_TORQUE_R, (uint16_t)(ref_torque[R_MOTOR]));
 
                 send_ref_torque_message(ref_torque);
-
+                send_uart(ref_torque, steering_wheel, tx_data, sizeof(tx_data));
                 osDelay(LONGITUDINAL_DELAY);
                 break;
 
@@ -288,16 +324,8 @@ void torque_manager(void* argument) {
 
                 send_ref_torque_message(ref_torque);
                 //a ideia é que eu vou mandar os dados para cá e daqui mandar para o simulink
-                double steering_wheel = get_global_var_value(STEERING_WHEEL);
-
-                dados_mandar.torque_r = ref_torque[0];
-                dados_mandar.torque_l = ref_torque[1];
-                dados_mandar.steering_angle_r = steering_wheel;
-                dados_mandar.steering_angle_l= steering_wheel;
-                
-                memcpy(&tx_data[1],&pacote_mandado, sizeof(PacoteHILSend_t));
-                HAL_UART_Transmit_DMA(&huart1, tx_data, sizeof(tx_data));
-                osDelay(DEFAULT_DELAY);
+                send_uart(ref_torque, steering_wheel, tx_data, sizeof(tx_data));
+                // osDelay(DEFAULT_DELAY);
 
                 break;
         }

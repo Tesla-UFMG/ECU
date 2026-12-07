@@ -6,7 +6,7 @@
  */
 
 #include "sensors/steering.h"
-
+#include "main.h"
 #include "CAN/general_can_data_manager.h"
 
 extern volatile uint16_t ADC_DMA_buffer[ADC_LINES];
@@ -70,7 +70,8 @@ void steering_read(void* argument) {
         }
 
         //Convert the accumulated ADC counts to an angle in radians.
-        steering_rad = (steering_position_adc * ((2.0f * PI)/ADC_MAX_VALUE));
+        // steering_rad = (steering_position_adc * ((2.0f * PI)/ADC_MAX_VALUE));
+        steering_rad = dados_planta.steering_angle;
         steering_wheel_rad = steering_rad/STEERING_RATIO;
         steering_angle = steering_rad*180.0/PI;
         set_global_var_value(STEERING_WHEEL, (STEERING_WHEEL_t)(steering_wheel_rad));

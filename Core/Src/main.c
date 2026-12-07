@@ -1016,7 +1016,7 @@ static void MX_USART1_UART_Init(void)
 
   /* USER CODE END USART1_Init 1 */
   huart1.Instance = USART1;
-  huart1.Init.BaudRate = 115200;
+  huart1.Init.BaudRate = 921600;
   huart1.Init.WordLength = UART_WORDLENGTH_8B;
   huart1.Init.StopBits = UART_STOPBITS_1;
   huart1.Init.Parity = UART_PARITY_NONE;
@@ -1152,13 +1152,12 @@ static void MX_GPIO_Init(void)
 //Sobreescrevendo a função para utilizar o DMA com 18 posições 
 //e agr a grande vantagem é que eu estou recebendo dados por meio de uma interrupção
 //não parando meu código
+//talvez mais para frente seja melhor eu dividir e puxar metade dps a outra metade 
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size) {
       if (huart->Instance == USART1) {
           if (Size == sizeof(PacoteHILReceive_t)+2 && rx_buffer[0] == 'S' && rx_buffer[sizeof(PacoteHILReceive_t)+1] == '\n') {
               memcpy(&dados_planta, &rx_buffer[1], sizeof(PacoteHILReceive_t));
           }
-          // Rearma o DMA para o próximo pacote do Simulink
-          HAL_UARTEx_ReceiveToIdle_DMA(&huart1, rx_buffer, sizeof(rx_buffer));
       }
 }
 /* USER CODE END 4 */

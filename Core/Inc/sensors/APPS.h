@@ -26,18 +26,18 @@
 
 // APPS 1
 #define APPS1_LOWER_DEADZONE   270
-#define APPS1_UPPER_DEADZONE   1035
+#define APPS1_UPPER_DEADZONE   1010
 #define APPS1_ADJUST_SLOPE     1.25
 #define APPS1_ADJUST_INTERCEPT (-300.0)
-#define APPS1_MIN              220
-#define APPS1_MAX              1050
+#define APPS1_MIN              200
+#define APPS1_MAX              1060
 
 // APPS 2
-#define APPS2_LOWER_DEADZONE   540
-#define APPS2_UPPER_DEADZONE   2070
+#define APPS2_LOWER_DEADZONE   510
+#define APPS2_UPPER_DEADZONE   2030
 #define APPS2_ADJUST_SLOPE     0.61
 #define APPS2_ADJUST_INTERCEPT (-300.31)
-#define APPS2_MIN              500
-#define APPS2_MAX              2160
+#define APPS2_MIN              450
+#define APPS2_MAX              2110
 
 #endif /* INC_THROTTLE_H_ */

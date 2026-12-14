@@ -20,7 +20,7 @@ typedef struct {
 }  ACCELERATIONS_t;
 typedef uint16_t FRONT_AVG_SPEED_t;
 typedef uint16_t REAR_AVG_SPEED_t;
-typedef uint16_t STEERING_WHEEL_t;
+typedef float STEERING_WHEEL_t;
 typedef uint16_t GYRO_YAW_t;
 typedef uint8_t INTERNAL_WHEEL_t;
 typedef race_mode_t RACE_MODE_t;

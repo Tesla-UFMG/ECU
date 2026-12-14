@@ -71,9 +71,11 @@ void steering_read(void* argument) {
 
         //Convert the accumulated ADC counts to an angle in radians.
         // steering_rad = (steering_position_adc * ((2.0f * PI)/ADC_MAX_VALUE));
+
         steering_rad = dados_planta.steering_angle;
         steering_wheel_rad = steering_rad/STEERING_RATIO;
-        steering_angle = steering_rad*180.0/PI;
+        
+        // steering_angle = steering_rad*180.0/PI;
         set_global_var_value(STEERING_WHEEL, (STEERING_WHEEL_t)(steering_wheel_rad));
         //STEERING_WHEEL_t steering_wheel = get_global_var_value(STEERING_WHEEL);
         uint16_t  steering_wheel = (uint16_t)((steering_wheel_rad+(2*PI))*1000);

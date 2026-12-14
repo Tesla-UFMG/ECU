@@ -31,6 +31,7 @@ extern UART_HandleTypeDef huart1;
 extern osMessageQueueId_t q_ref_torque_messageHandle;
 E_CONTROL_TYPE g_control_type = NO_CONTROL;
 uint16_t max_torque_teste;
+int pilot_teste;
 void rampa_torque(uint32_t* ref_torque, lateral_result_t* lateral_result, longitudinal_result_t* longitudinal_result) {
     static uint32_t ref_torque_ant[2] = {0, 0};
     int desired_ref_torque[2];
@@ -38,9 +39,10 @@ void rampa_torque(uint32_t* ref_torque, lateral_result_t* lateral_result, longit
     uint16_t max_ref_torque = get_global_var_value(SELECTED_MODE).tor_max;
     max_torque_teste = max_ref_torque;
     // Maps throttle_percent [0,1] to torque range [0, tor_max].
-    int pilot_ref_torque = ((int)get_global_var_value(SELECTED_MODE).tor_max * (dados_planta.APPS_val*100)) / 1000;
+    //int pilot_ref_torque = ((int)get_global_var_value(SELECTED_MODE).tor_max * (dados_planta.APPS_val*100)) / 1000;
+    int pilot_ref_torque = ((int)get_global_var_value(SELECTED_MODE).tor_max * dados_planta.APPS_val) / 1000;
     log_data(ID_PILOT_REF_TORQUE, (uint16_t)pilot_ref_torque);
-
+    pilot_teste = pilot_ref_torque;
     //Torque after the decrease of the dynamics controls
     if (should_decrease) {
         if (g_control_type == LATERAL) {
@@ -207,14 +209,14 @@ void select_dynamic_control(bool is_DYNAMIC_CONTROL_active) {
 //acabar
 static volatile bool tx_livre = true;
 
-void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart) {
-    if (huart->Instance == USART1) {tx_livre = true;tx_complet++;}
-}
 volatile uint32_t tx_attempts = 0;
 volatile uint32_t tx_ok = 0;
 volatile uint32_t tx_busy = 0;
 volatile uint32_t tx_error = 0;
 volatile uint32_t tx_complet = 0;
+void HAL_UART_TxCpltCallback(UART_HandleTypeDef *huart) {
+    if (huart->Instance == USART1) {tx_livre = true;tx_complet++;}
+}
 
 //um outro teste seria 
 void send_uart(uint32_t* ref_torque, double steering_wheel,
@@ -325,7 +327,7 @@ void torque_manager(void* argument) {
                 send_ref_torque_message(ref_torque);
                 //a ideia é que eu vou mandar os dados para cá e daqui mandar para o simulink
                 send_uart(ref_torque, steering_wheel, tx_data, sizeof(tx_data));
-                // osDelay(DEFAULT_DELAY);
+                osDelay(DEFAULT_DELAY);
 
                 break;
         }

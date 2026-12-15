@@ -19,8 +19,6 @@
 
 #define MIN_SPEED_FOR_COMPENSATION_M_S 5.55f // in m/s
 
-#define MAX_SPEED_VARIATION_M_S        5.55f // in m/s
-
 #define MAX_SPEED_KM_H                  800 // in km/h*10
 #define MIN_SPEED_KM_H                  100  // in km/h*10
 

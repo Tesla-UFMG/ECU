@@ -22,6 +22,7 @@ static bool can_RTD_be_enabled();
 static void set_RTD();
 static bool air_status;
 modos modo;
+bool teste;
 
 void RTD(void* argument) {
     UNUSED(argument);
@@ -92,6 +93,7 @@ static bool can_RTD_be_enabled() {
     uint32_t error_flags = osEventFlagsGet(e_ECU_control_flagsHandle);
     error_flags &= ALL_SEVERE_ERROR_FLAG;
     BRAKE_STATUS_t is_brake_active       = get_global_var_value(BRAKE_STATUS);
+    teste = is_brake_active;
     THROTTLE_STATUS_t is_throttle_active = get_global_var_value(THROTTLE_STATUS);
     RACE_MODE_t race_mode                = get_global_var_value(RACE_MODE);
     // flag that indicates when the inverter precharge time has passed and the inverter is
@@ -100,8 +102,8 @@ static bool can_RTD_be_enabled() {
         get_individual_flag(e_ECU_control_flagsHandle, INVERTER_READY_FLAG);*/
 
 
-    if (is_brake_active && !is_throttle_active && !error_flags && (race_mode != ERRO)
-        && /*is_inverter_ready*/ air_status) {
+    if (/*is_brake_active &&*/ !is_throttle_active && !error_flags && (race_mode != ERRO)
+        /*is_inverter_ready*/ && air_status) {
         return true;
     }
     return false;

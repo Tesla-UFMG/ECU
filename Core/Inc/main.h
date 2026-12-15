@@ -64,6 +64,10 @@ void Error_Handler(void);
 #define C_LED_DEBUG2_GPIO_Port GPIOE
 #define C_LED_DEBUG3_Pin GPIO_PIN_6
 #define C_LED_DEBUG3_GPIO_Port GPIOE
+#define S_ADC_E3_Pin GPIO_PIN_2
+#define S_ADC_E3_GPIO_Port GPIOA
+#define S_ADC_E4_Pin GPIO_PIN_3
+#define S_ADC_E4_GPIO_Port GPIOA
 #define S_APPS2_Pin GPIO_PIN_5
 #define S_APPS2_GPIO_Port GPIOA
 #define S_APPS1_Pin GPIO_PIN_6

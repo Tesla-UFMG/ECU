@@ -119,6 +119,8 @@ void HAL_ADC_MspInit(ADC_HandleTypeDef* hadc)
     __HAL_RCC_GPIOC_CLK_ENABLE();
     __HAL_RCC_GPIOB_CLK_ENABLE();
     /**ADC1 GPIO Configuration
+    PA2     ------> ADC1_INP14
+    PA3     ------> ADC1_INP15
     PA5     ------> ADC1_INP19
     PA6     ------> ADC1_INP3
     PA7     ------> ADC1_INP7
@@ -126,7 +128,8 @@ void HAL_ADC_MspInit(ADC_HandleTypeDef* hadc)
     PC5     ------> ADC1_INP8
     PB1     ------> ADC1_INP5
     */
-    GPIO_InitStruct.Pin = S_APPS2_Pin|S_APPS1_Pin|S_FREIO_Pin;
+    GPIO_InitStruct.Pin = S_ADC_E3_Pin|S_ADC_E4_Pin|S_APPS2_Pin|S_APPS1_Pin
+                          |S_FREIO_Pin;
     GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
     GPIO_InitStruct.Pull = GPIO_NOPULL;
     HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
@@ -184,6 +187,8 @@ void HAL_ADC_MspDeInit(ADC_HandleTypeDef* hadc)
     __HAL_RCC_ADC12_CLK_DISABLE();
 
     /**ADC1 GPIO Configuration
+    PA2     ------> ADC1_INP14
+    PA3     ------> ADC1_INP15
     PA5     ------> ADC1_INP19
     PA6     ------> ADC1_INP3
     PA7     ------> ADC1_INP7
@@ -191,7 +196,8 @@ void HAL_ADC_MspDeInit(ADC_HandleTypeDef* hadc)
     PC5     ------> ADC1_INP8
     PB1     ------> ADC1_INP5
     */
-    HAL_GPIO_DeInit(GPIOA, S_APPS2_Pin|S_APPS1_Pin|S_FREIO_Pin);
+    HAL_GPIO_DeInit(GPIOA, S_ADC_E3_Pin|S_ADC_E4_Pin|S_APPS2_Pin|S_APPS1_Pin
+                          |S_FREIO_Pin);
 
     HAL_GPIO_DeInit(GPIOC, S_VOLANTE_Pin|S_ADC_E1_Pin);
 

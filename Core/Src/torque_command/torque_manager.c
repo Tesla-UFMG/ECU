@@ -214,11 +214,11 @@ void torque_manager(void* argument) {
                                          .distribute = DISTRIBUTE};
 
     longitudinal_result_t result_longitudinal = {.torque_decrease = {0, 0}};
+    
+    // NOLINTNEXTLINE(clang-analyzer-deadcode.DeadStores)
+    uint32_t tick = osKernelGetTickCount();
 
     for (;;) {
-        // NOLINTNEXTLINE(clang-analyzer-deadcode.DeadStores)
-        uint32_t tick = osKernelGetTickCount();
-
         ECU_ENABLE_BREAKPOINT_DEBUG();
 
         const bool is_DYNAMIC_CONTROL_active =
@@ -234,54 +234,43 @@ void torque_manager(void* argument) {
                 tick += LATERAL_DELAY;
                 result_lateral = lateral_control();
 
-                result_longitudinal.torque_decrease[R_MOTOR] = 0;
-                result_longitudinal.torque_decrease[L_MOTOR] = 0;
-
-                rampa_torque(ref_torque, &result_lateral, &result_longitudinal);
+                rampa_torque(ref_torque, &result_lateral, NULL);
 
                 log_data(ID_REF_TORQUE_L, (uint16_t)(ref_torque[L_MOTOR]));
                 log_data(ID_REF_TORQUE_R, (uint16_t)(ref_torque[R_MOTOR]));
 
                 send_ref_torque_message(ref_torque);
 
-                osDelay(LATERAL_DELAY);
+                osDelayUntil(tick);
                 break;
 
             case LONGITUDINAL:
                 tick += LONGITUDINAL_DELAY;
+
                 result_longitudinal = longitudinal_control();
 
-                result_lateral.ref_torque_result = 0;
-                result_lateral.decrease_wheel = CENTRO;
-
-                rampa_torque(ref_torque, &result_lateral, &result_longitudinal);
+                rampa_torque(ref_torque, NULL, &result_longitudinal);
 
                 log_data(ID_REF_TORQUE_L, (uint16_t)(ref_torque[L_MOTOR]));
                 log_data(ID_REF_TORQUE_R, (uint16_t)(ref_torque[R_MOTOR]));
 
                 send_ref_torque_message(ref_torque);
 
-                osDelay(LONGITUDINAL_DELAY);
+                osDelayUntil(tick);
                 break;
 
             default:
 
-                tick =+ DEFAULT_DELAY;
+                tick += DEFAULT_DELAY;
 
-                result_lateral.ref_torque_result = 0;
-                result_lateral.decrease_wheel = CENTRO;
-
-                result_longitudinal.torque_decrease[R_MOTOR] = 0;
-                result_longitudinal.torque_decrease[L_MOTOR] = 0;
-
-                rampa_torque(ref_torque, &result_lateral, &result_longitudinal);
+                rampa_torque(ref_torque, NULL, NULL);
 
                 log_data(ID_REF_TORQUE_L, (uint16_t)(ref_torque[L_MOTOR]));
                 log_data(ID_REF_TORQUE_R, (uint16_t)(ref_torque[R_MOTOR]));
 
                 send_ref_torque_message(ref_torque);
 
-                osDelay(DEFAULT_DELAY);
+                osDelayUntil(tick);
                 break;
         }
     }

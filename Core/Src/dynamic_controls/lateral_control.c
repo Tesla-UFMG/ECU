@@ -65,6 +65,7 @@ lateral_result_t lateral_control() {
     }
 
     yaw_RX_CAN = ((int16_t)(general_get_value(GYRO_Z)));
+    yaw_rads = fabsf((float)yaw_RX_CAN) * 0.07; //Convert to rad/s
 
     if ((internal_wheel == DIREITA && yaw_RX_CAN < 0) || (internal_wheel == ESQUERDA && yaw_RX_CAN > 0)) {
         PID_reset(&pid_lateral);
@@ -72,8 +73,6 @@ lateral_result_t lateral_control() {
         ref_torque_result.decrease_wheel = CENTRO;
         return ref_torque_result;
     }
-
-    yaw_rads = abs(yaw_RX_CAN) * LSM6DSR_TO_RADS;
 
     //Using always absolute value
     desired_yaw   = (cg_speed * fabs(steering_wheel)) / (WHEELBASE + (KU * cg_speed * cg_speed));

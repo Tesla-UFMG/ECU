@@ -81,7 +81,7 @@ typedef struct {
 
 //-----------
 
-#define ADC_LINES 6
+#define ADC_LINES 8
 
 typedef enum {
     APPS1_E          = 0,
@@ -89,7 +89,9 @@ typedef enum {
     STEERING_WHEEL_E = 1,
     BRAKE_E          = 3,
     ADC_E1_E         = 4,
-    ADC_E2_E         = 2
+    ADC_E2_E         = 2,
+    ADC_E3_E         = 6,
+    ADC_E4_E         = 7
 } ADC_DMA_position_e;
 
 #define APPS_PLAUSIBILITY_PERCENTAGE_TOLERANCE 10
